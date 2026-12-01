@@ -46,6 +46,9 @@ jobs:
             expat zlib zstd libarchive \
             clang pkgconf findutils
 
+      - name: 验证构建检查逻辑
+        run: python3 -m unittest discover -s .github/scripts -v
+
       - name: 显示构建环境信息
         run: |
           echo "=== 分支 / 提交 ==="
@@ -62,7 +65,7 @@ jobs:
           echo "=== glslangValidator ==="
           which glslangValidator && glslangValidator --version | head -2 || echo "MISSING"
 
-      - name: 配置 Mesa (与 turnip-build 相同选项)
+      - name: 配置 Mesa (发布选项并启用单元测试)
         run: |
           export CC=clang
           export CXX=clang++
@@ -86,6 +89,7 @@ jobs:
             -Dfreedreno-kmds=kgsl \
             -Dgbm=disabled \
             -Db_ndebug=true \
+            -Dbuild-tests=true \
             -Dstrip=true
 
       - name: 编译
@@ -99,11 +103,25 @@ jobs:
       - name: 确认 KGSL 后端产物
         run: |
           echo "=== KGSL 对象文件 ==="
-          ar t builddir/src/freedreno/drm/libfreedreno_drm.a | grep kgsl || true
-          echo "=== 关键 DRI/EGL 产物 ==="
-          ls -lh builddir/src/gallium/targets/dri/libgallium-*.so \
-                 builddir/src/egl/libEGL.so* \
-                 builddir/src/freedreno/vulkan/libvulkan_freedreno.so 2>&1 || true
+          ar t builddir/src/freedreno/drm/libfreedreno_drm.a > kgsl-objects.txt
+          cat kgsl-objects.txt
+          for source in device bo pipe ringbuffer_sp; do
+            grep -Eq "(^|/)(kgsl_)?kgsl_${source}\.c\.o$" kgsl-objects.txt
+          done
+          echo "=== 关键 Turnip/Zink/DRI/EGL 产物 ==="
+          for artifact in \
+            builddir/src/gallium/drivers/zink/libzink.a \
+            builddir/src/gallium/targets/dri/libgallium-*.so \
+            builddir/src/egl/libEGL.so \
+            builddir/src/freedreno/vulkan/libvulkan_freedreno.so; do
+            test -s "$artifact"
+            ls -lh "$artifact"
+          done
+
+      - name: 运行 Freedreno 和 Zink 单元测试
+        run: |
+          meson test -C builddir --no-rebuild --print-errorlogs \
+            --suite freedreno --suite zink
 
       - name: 上传编译日志
         if: always()
@@ -112,5 +130,7 @@ jobs:
           name: kgsl-build-log
           path: |
             build.log
+            kgsl-objects.txt
+            builddir/meson-logs/testlog.*
             builddir/meson-logs/meson-log.txt
           if-no-files-found: ignore
