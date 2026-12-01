@@ -27,7 +27,11 @@ main(void)
       return 1;
    }
 
-   struct fd_bo *bo = fd_bo_new(dev, 4096, 0, "handle regression test");
+   /* Small allocations may come from a heap and have no native KGSL handle.
+    * Request a full heap block so this test exercises a standalone BO.
+    */
+   struct fd_bo *bo = fd_bo_new(dev, FD_BO_HEAP_BLOCK_SIZE, 0,
+                                "handle regression test");
    int result = 1;
    if (!bo) {
       fprintf(stderr, "Failed to allocate native KGSL BO\n");

@@ -78,6 +78,15 @@ fd_device_new(int fd)
    /* figure out if we are kgsl or msm drm driver: */
    version = drmGetVersion(fd);
    if (!version) {
+#if HAVE_FREEDRENO_KGSL
+      /* Native KGSL nodes do not implement DRM_IOCTL_VERSION. Probe the
+       * caller's fd before rejecting it; kgsl_device_new validates it with
+       * KGSL_PROP_DEVICE_INFO and keeps the original file description.
+       */
+      dev = kgsl_device_new(fd);
+      if (dev)
+         goto out;
+#endif
       ERROR_MSG("cannot get version: %s", strerror(errno));
       return NULL;
    }
